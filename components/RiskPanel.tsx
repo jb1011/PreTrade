@@ -42,6 +42,9 @@ function Row({
 
 export default function RiskPanel({ report, snapshot }: { report: RiskReport; snapshot: MarketSnapshot }) {
   const fetched = new Date(snapshot.priceFetchedAt).toUTCString().slice(17, 22);
+  const rate = report.side === "long" ? snapshot.funding.longPerHour : snapshot.funding.shortPerHour;
+  const utilisation =
+    report.side === "long" ? snapshot.funding.longUtilization : snapshot.funding.shortUtilization;
 
   return (
     <>
@@ -52,7 +55,7 @@ export default function RiskPanel({ report, snapshot }: { report: RiskReport; sn
         note={`${report.slippagePct.toFixed(3)}%`}
         tone="green"
         sentence={explainSlippage(report)}
-        source={`impact model · pool depth ${snapshot.depthSample ? "sample" : "live"} · ${fetched} UTC`}
+        source={`impact model · depth ${snapshot.depthSample ? "sample" : "live"} · +${snapshot.funding.openFeePercent}% open fee · ${fetched} UTC`}
       />
 
       <Row
@@ -71,7 +74,7 @@ export default function RiskPanel({ report, snapshot }: { report: RiskReport; sn
         value={usd(report.fundingUsd)}
         note={`${report.fundingPctOfCollateral.toFixed(2)}% of collateral`}
         sentence={explainFunding(report)}
-        source={`${snapshot.funding.source} · ${(snapshot.funding.ratePerHour * 100).toFixed(4)}%/h`}
+        source={`${snapshot.funding.source} · ${(rate * 100).toFixed(4)}%/h · ${utilisation.toFixed(1)}% utilised`}
       />
 
       <Row

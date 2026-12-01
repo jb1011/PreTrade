@@ -25,6 +25,12 @@ export default function TradeChecker({ initial, prefill }: { initial: MarketSnap
   const [hours, setHours] = useState(prefill.hours ?? 72);
   const [refreshing, setRefreshing] = useState(false);
 
+  // Funding and impact both depend on which side you are on: the pool has a
+  // separate borrow rate and a separate liquidity bucket per side.
+  const sideDepthUsd = snapshot.depthUsd;
+  const sideFundingPerHour =
+    side === "long" ? snapshot.funding.longPerHour : snapshot.funding.shortPerHour;
+
   const report = useMemo(
     () =>
       assessTrade(
@@ -37,13 +43,13 @@ export default function TradeChecker({ initial, prefill }: { initial: MarketSnap
           holdingHours: hours,
         },
         {
-          depthUsd: snapshot.depthUsd,
-          fundingRatePerHour: snapshot.funding.ratePerHour,
+          depthUsd: sideDepthUsd,
+          fundingRatePerHour: sideFundingPerHour,
           dailyCloses: snapshot.closes,
           shockWindowDays: snapshot.closes.length,
         },
       ),
-    [snapshot, side, notional, leverage, hours],
+    [snapshot, side, notional, leverage, hours, sideDepthUsd, sideFundingPerHour],
   );
 
   async function refresh() {
@@ -135,7 +141,7 @@ export default function TradeChecker({ initial, prefill }: { initial: MarketSnap
 
       <div className="results">
         <RiskPanel report={report} snapshot={snapshot} />
-        <LiquidationPockets report={report} pockets={snapshot.pockets} depthUsd={snapshot.depthUsd} />
+        <LiquidationPockets report={report} pockets={snapshot.pockets} depthUsd={sideDepthUsd} />
       </div>
     </div>
   );

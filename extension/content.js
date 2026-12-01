@@ -5,14 +5,22 @@
   window.__PRETRADE_LOADED__ = true;
 
   const MMR = 0.0028;           // calibrated from 29 live Jupiter positions (2026-12-01)
-  const FUNDING_PER_HOUR = 0.000035; // TODO: live Jupiter rate; labelled sample in UI
+  const FUNDING_FALLBACK = { long: 0.000035, short: 0.000035 }; // only if pool-info fails
   const DEPTH_FALLBACK = 25_000_000; // only if the price API gives no liquidity
   const SOL_MINT = "So11111111111111111111111111111111111111112";
 
   // Where "full analysis" points. Change this when the app has a deployed URL.
   const APP_URL = "https://pre-trade-wheat.vercel.app";
 
-  const state = { price: null, priceAt: null, open: true, priceSample: true, depth: DEPTH_FALLBACK };
+  const state = {
+    price: null,
+    priceAt: null,
+    open: true,
+    priceSample: true,
+    depth: DEPTH_FALLBACK,
+    funding: { ...FUNDING_FALLBACK },
+    fundingLive: false,
+  };
 
   // ---------- read the venue ----------
 
@@ -62,7 +70,8 @@
     const liq = venueLiq && venueLiq > 0 ? venueLiq : modeledLiq;
     const distance = side === "long" ? ((price - liq) / price) * 100 : ((liq - price) / price) * 100;
     const slipPct = Math.sqrt(notional / state.depth) * 0.1 * 100;
-    const fundingDay = notional * FUNDING_PER_HOUR * 24;
+    const hourly = side === "long" ? state.funding.long : state.funding.short;
+    const fundingDay = notional * hourly * 24;
 
     return { collateral, notional, qty, liq: Math.max(liq, 0), distance, slipPct, slipUsd: notional * (slipPct / 100), fundingDay };
   }
@@ -91,6 +100,24 @@
     const m = document.body.innerText.match(/\$\s?([0-9]{1,3}(?:,[0-9]{3})*\.[0-9]{2})/);
     state.priceSample = true;
     return m ? parseFloat(m[1].replace(/,/g, "")) : null;
+  }
+
+  // Jupiter charges a borrow rate per side, published by pool-info. That is the
+  // venue's funding, hourly, as a percent.
+  async function getFunding() {
+    try {
+      const res = await fetch(`https://perps-api.jup.ag/v1/pool-info?mint=${SOL_MINT}`, { cache: "no-store" });
+      const json = await res.json();
+      const long = Number(json?.longBorrowRatePercent);
+      const short = Number(json?.shortBorrowRatePercent);
+      if (long >= 0 && short >= 0) {
+        state.funding = { long: long / 100, short: short / 100 };
+        state.fundingLive = true;
+        return;
+      }
+    } catch (e) {
+      /* keep the fallback */
+    }
   }
 
   // ---------- panel ----------
@@ -173,7 +200,7 @@
       <div class="hd"><div class="brand"><span class="dot"></span>PreTrade</div><div class="chev">&#9662;</div></div>
       <div class="body">
         <div class="row"><span class="k">Liquidation</span><span class="v amber">${usd(r.liq)}<span class="n">${r.distance.toFixed(1)}% away &middot; venue</span></span></div>
-        <div class="row"><span class="k">Funding, per day</span><span class="v">${usd(r.fundingDay)}<span class="n">sample rate</span></span></div>
+        <div class="row"><span class="k">Funding, per day</span><span class="v">${usd(r.fundingDay)}<span class="n">${state.fundingLive ? "venue rate" : "sample rate"}</span></span></div>
         <div class="row"><span class="k">Slippage, this size</span><span class="v green">${usd(r.slipUsd)}<span class="n">${r.slipPct.toFixed(2)}%</span></span></div>
       </div>
       <div class="say">A ${r.distance.toFixed(1)}% move against you closes this. Funding costs ${ratio >= 2 ? ratio.toFixed(0) + "&times; the slippage you pay to get in" : "less than your entry cost"}.</div>
@@ -203,10 +230,12 @@
   new MutationObserver(schedule).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["value"] });
 
   (async () => {
+    await getFunding();
     state.price = await getPrice();
     state.priceAt = Date.now();
     render();
     setInterval(async () => {
+      await getFunding();
       state.price = await getPrice();
       state.priceAt = Date.now();
       render();

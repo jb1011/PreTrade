@@ -59,6 +59,9 @@ export default async function Home({
       priceSource: price.source,
       closes,
       funding,
+      // Price v3 liquidity, not pool-info's "available liquidity": that number is
+      // a configured per-market cap (10M SOL, 20M BTC and ETH, both sides), not
+      // a measure of what absorbing an order actually costs.
       depthUsd: price.liquidityUsd ?? 25_000_000,
       depthSample: price.liquidityUsd === null,
       pockets,

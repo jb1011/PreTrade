@@ -1,16 +1,28 @@
 {
   "manifest_version": 3,
-  "name": "PreTrade — perp risk panel",
+  "name": "PreTrade \u2014 perp risk panel",
   "version": "0.1.0",
   "description": "Shows liquidation, funding and slippage for the trade already typed into Jupiter Perps. Maths, not advice.",
-  "permissions": ["storage"],
-  "host_permissions": ["https://api.jup.ag/*"],
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://api.jup.ag/*",
+    "https://perps-api.jup.ag/*"
+  ],
   "content_scripts": [
     {
-      "matches": ["https://jup.ag/*", "https://www.jup.ag/*"],
-      "js": ["content.js"],
+      "matches": [
+        "https://jup.ag/*",
+        "https://www.jup.ag/*"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ],
-  "icons": { "128": "icon.png" }
+  "icons": {
+    "128": "icon.png"
+  }
 }

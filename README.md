@@ -46,15 +46,14 @@ The engine is pure and tested, so the UI can be swapped without touching the mat
 | Depth proxy | Jupiter price v3 `liquidity` (live spot liquidity for SOL) | live |
 | Liquidation pockets | Jupiter perps API: positions of the 50 top wallets | live, sampled |
 | Maintenance margin | calibrated to 0.28% from 29 live positions (2026-12-01) | live data, one constant |
-| Funding rate | Jupiter perps API has no funding route found yet | **stub, labelled "sample" in the UI** |
+| Funding rate | Jupiter `pool-info`: borrow rate per side, hourly | live |
 
 Nothing fake is presented as live: anything sampled carries a `sample` flag all the way to the UI.
 
 ## Next
 
 1. Pockets currently read the 50 top wallets by weekly PnL, because `/v1/positions` is per wallet and the venue has no bulk endpoint. That is 29 open SOL positions and about $3M of notional, so it is a sample of the book, not the book. Drift or Phoenix publish user accounts on-chain and would give full coverage.
-2. Wire the real funding rate: no documented route yet, next step is the on-chain pool account.
-3. Read the trade from the venue's own form: the browser extension is the zero-friction version of this page.
+2. Read the trade from the venue's own form: the browser extension is the zero-friction version of this page.
 
 ## House rules
 

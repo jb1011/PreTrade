@@ -13,7 +13,15 @@ const SAMPLE = [
   { price: 56.0, size: 1.9e6, side: "long" as const },
 ];
 
-export default function LiquidationPockets({ report, sample }: { report: RiskReport; sample: boolean }) {
+export default function LiquidationPockets({
+  report,
+  sample,
+  depthUsd,
+}: {
+  report: RiskReport;
+  sample: boolean;
+  depthUsd: number;
+}) {
   // Price runs along the bottom now, size up the side. The price range covers
   // the buckets and the entry, and pulls in your liquidation only when it is
   // close enough to be worth drawing.
@@ -43,23 +51,51 @@ export default function LiquidationPockets({ report, sample }: { report: RiskRep
   const insideCluster = liqOnChart && Math.abs(report.liquidationPrice - clusterPrice) / report.entry < 0.015;
   const liqFromEntry = (Math.abs(report.entry - report.liquidationPrice) / report.entry) * 100;
 
+  // When a cluster is liquidated the venue has to trade the other side of it:
+  // shorts get bought back, longs get sold. Same impact model as the entry
+  // slippage, so the two numbers are at least consistent with each other.
+  const clusterSize = biggest ? biggest.size : 0;
+  const pushPct = depthUsd > 0 && clusterSize > 0 ? Math.sqrt(clusterSize / depthUsd) * 10 : 0;
+  const pushingUp = biggest?.side === "short";
+  const landing = pushPct > 0 ? clusterPrice * (1 + (pushingUp ? pushPct : -pushPct) / 100) : clusterPrice;
+  const furtherSameSide = sameSide
+    .filter((b) => (pushingUp ? b.price > clusterPrice : b.price < clusterPrice))
+    .sort((a, b) => (pushingUp ? a.price - b.price : b.price - a.price))[0];
+  const reachesFurther =
+    furtherSameSide !== undefined && (pushingUp ? landing >= furtherSameSide.price : landing <= furtherSameSide.price);
+
   const first = biggest
     ? `$${(biggest.size / 1e6).toFixed(1)}M of ${biggest.side}s would be liquidated around $${clusterPrice.toFixed(
         1,
       )}, ${Math.abs(clusterDist).toFixed(1)}% ${clusterDist > 0 ? "below" : "above"} entry.`
     : "No positions of your side are near enough to matter.";
 
-  const second = insideCluster
-    ? `Your own liquidation at ${report.liquidationPrice.toFixed(
-        2,
-      )} sits inside that cluster, so you would be part of the cascade rather than a spectator.`
-    : liqOnChart
-      ? `Your own liquidation at ${report.liquidationPrice.toFixed(2)} sits ${Math.abs(
-          ((report.liquidationPrice - clusterPrice) / report.entry) * 100,
-        ).toFixed(1)}% away from it.`
-      : `Your own liquidation at ${report.liquidationPrice.toFixed(
+  const push =
+    !biggest || pushPct <= 0
+      ? ""
+      : ` Closing them means ${pushingUp ? "buying" : "selling"} that much, which our impact model prices at roughly ${pushPct.toFixed(
+          1,
+        )}%, carrying price to about $${landing.toFixed(1)}${
+          reachesFurther ? `, through the next band at $${furtherSameSide.price.toFixed(1)}` : ""
+        }.`;
+
+  const liqDist = Math.abs(report.entry - report.liquidationPrice);
+  const clusterDistAbs = Math.abs(report.entry - clusterPrice);
+  const liqComesFirst = liqDist < clusterDistAbs;
+
+  const second = !biggest
+    ? ""
+    : insideCluster
+      ? `Your own liquidation at ${report.liquidationPrice.toFixed(
           2,
-        )} is ${liqFromEntry.toFixed(0)}% below entry, off this chart. At that distance the clusters above are not what closes you.`;
+        )} sits inside that cluster, so you would be part of the cascade rather than a spectator.`
+      : liqComesFirst
+        ? `Your own liquidation at ${report.liquidationPrice.toFixed(
+            2,
+          )} comes first, ${liqFromEntry.toFixed(1)}% from entry, so you are closed before that band is reached.`
+        : `Your own liquidation at ${report.liquidationPrice.toFixed(
+            2,
+          )} sits beyond that band, so the liquidations it triggers would push you toward your level.`;
 
   return (
     <div className="card pad">
@@ -105,7 +141,7 @@ export default function LiquidationPockets({ report, sample }: { report: RiskRep
                 className={`vbar ${b.side}`}
                 style={{
                   left: `${xOf(b.price)}%`,
-                  width: "16px",
+                  width: "24px",
                   height: `${(b.size / yMax) * 100 * 0.92}%`,
                 }}
               />
@@ -121,7 +157,8 @@ export default function LiquidationPockets({ report, sample }: { report: RiskRep
       </div>
 
       <p className="say">
-        {first} {second}
+        {first}
+        {push} {second}
       </p>
     </div>
   );

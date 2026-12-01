@@ -14,9 +14,9 @@ const SAMPLE = [
 ];
 
 export default function LiquidationPockets({ report, sample }: { report: RiskReport; sample: boolean }) {
-  // The axis covers the buckets and the entry price. Your own liquidation joins
-  // the range only if it is close enough to keep the chart readable: at 1x it
-  // sits near zero and would squash everything else into a sliver.
+  // Price runs along the bottom now, size up the side. The price range covers
+  // the buckets and the entry, and pulls in your liquidation only when it is
+  // close enough to be worth drawing.
   const bucketPrices = SAMPLE.map((b) => b.price);
   const coreLo = Math.min(...bucketPrices, report.entry);
   const coreHi = Math.max(...bucketPrices, report.entry);
@@ -25,23 +25,14 @@ export default function LiquidationPockets({ report, sample }: { report: RiskRep
   const rawLo = liqOnChart ? Math.min(coreLo, report.liquidationPrice) : coreLo;
   const rawHi = liqOnChart ? Math.max(coreHi, report.liquidationPrice) : coreHi;
   const pad = Math.max((rawHi - rawLo) * 0.12, 0.5);
-  const min = Math.floor(rawLo - pad);
-  const max = Math.ceil(rawHi + pad);
-  const ticks = [0, 1, 2, 3, 4, 5].map((i) => Math.round(min + ((max - min) / 5) * i));
-  const toTop = (p: number) => ((max - p) / (max - min)) * 100;
-  const widest = Math.max(...SAMPLE.map((b) => b.size));
-
-  // Bars sit close together in price, so their labels would overlap. Push each
-  // label down far enough to clear the previous one.
-  const rows = [...SAMPLE].sort((a, b) => b.price - a.price);
-  const labelTop = new Map<number, number>();
-  let lastLabel = -Infinity;
-  for (const b of rows) {
-    const y = toTop(b.price);
-    const placed = Math.max(y, lastLabel + 9);
-    labelTop.set(b.price, placed);
-    lastLabel = placed;
-  }
+  const xMin = rawLo - pad;
+  const xMax = rawHi + pad;
+  const xOf = (p: number) => ((p - xMin) / (xMax - xMin)) * 100;
+  const xTicks = [0, 1, 2, 3, 4].map((i) => Math.round(xMin + ((xMax - xMin) / 4) * i));
+  const rawMax = Math.max(...SAMPLE.map((b) => b.size));
+  const step = Math.ceil(rawMax / 4 / 5e6) * 5e6 || 5e6;
+  const yMax = step * 4;
+  const yTicks = [0, 1, 2, 3, 4].map((i) => step * i);
 
   // The cluster that matters is your own side: longs liquidating below you (or
   // shorts above you) are what turns a fall into a cascade.
@@ -81,44 +72,52 @@ export default function LiquidationPockets({ report, sample }: { report: RiskRep
       </div>
       <p className="sub">Where positions get forcibly closed, by price. A cluster is a magnet: price often runs to it.</p>
 
-      <div className="chart">
-        <div className="plot">
-          {ticks.map((p) => (
-            <div key={p} className="gline" style={{ top: `${toTop(p)}%` }} />
+      <div className="chart2">
+        <div className="plot2">
+          {yTicks.map((v) => (
+            <div key={v} className="gline" style={{ bottom: `${(v / yMax) * 100}%`, top: "auto" }} />
+          ))}
+          {yTicks.slice(1).map((v) => (
+            <div key={`y${v}`} className="ylab2" style={{ bottom: `${(v / yMax) * 100}%`, left: 0 }}>
+              ${(v / 1e6).toFixed(0)}M
+            </div>
           ))}
 
-          <div className="priceline" style={{ top: `${toTop(report.entry)}%` }}>
+          <div className="vline price" style={{ left: `${xOf(report.entry)}%` }}>
             <span>price {report.entry.toFixed(2)}</span>
           </div>
 
           {liqOnChart && (
-            <div className="youline" style={{ top: `${toTop(report.liquidationPrice)}%` }}>
+            <div className="vline you" style={{ left: `${xOf(report.liquidationPrice)}%` }}>
               <span>your liquidation {report.liquidationPrice.toFixed(2)}</span>
             </div>
           )}
 
-          {SAMPLE.map((b) => {
-            const top = toTop(b.price);
-            const label = labelTop.get(b.price) ?? top;
-            return (
-              <div
-                key={`${b.price}-${b.side}`}
-                className={`bar ${b.side}`}
-                style={{ top: `${top}%`, width: `${(b.size / widest) * 74}%` }}
-              >
-                <span style={{ top: `${label - top}px` }}>
-                  ${(b.size / 1e6).toFixed(1)}M {b.side === "long" ? "longs" : "shorts"}
-                </span>
-              </div>
-            );
-          })}
-        </div>
+          {xTicks.map((p) => (
+            <div key={`x${p}`} className="xlab" style={{ left: `${xOf(p)}%` }}>
+              ${p}
+            </div>
+          ))}
 
-        {ticks.map((p) => (
-          <div key={`l${p}`} className="ylab" style={{ top: `${toTop(p)}%` }}>
-            ${p}
-          </div>
-        ))}
+          {SAMPLE.map((b) => (
+            <div key={`${b.price}-${b.side}`}>
+              <div
+                className={`vbar ${b.side}`}
+                style={{
+                  left: `${xOf(b.price)}%`,
+                  width: "16px",
+                  height: `${(b.size / yMax) * 100 * 0.92}%`,
+                }}
+              />
+              <div
+                className="vbar-label"
+                style={{ left: `${xOf(b.price)}%`, bottom: `${(b.size / yMax) * 100 * 0.92}%`, position: "absolute" }}
+              >
+                ${(b.size / 1e6).toFixed(1)}M
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
 
       <p className="say">

@@ -43,12 +43,24 @@ export default function LiquidationPockets({
   const xMin = rawLo - pad;
   const xMax = rawHi + pad;
   const xOf = (p: number) => ((p - xMin) / (xMax - xMin)) * 100;
-  const xTicks = [0, 1, 2, 3, 4].map((i) => Math.round(xMin + ((xMax - xMin) / 4) * i));
+  // Round intervals, not equal slices: equal slices land on $55, $63, $72, $81.
+  const niceStep = (raw: number) => {
+    const pow = Math.pow(10, Math.floor(Math.log10(raw)));
+    const n = raw / pow;
+    const mult = n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10;
+    return mult * pow;
+  };
+  const xStep = niceStep((xMax - xMin) / 7);
+  const xTicks: number[] = [];
+  for (let t = Math.ceil(xMin / xStep) * xStep; t <= xMax + 1e-9; t += xStep) {
+    xTicks.push(Number(t.toFixed(2)));
+  }
 
   const rawMax = Math.max(...buckets.map((b) => b.size));
-  const step = Math.max(Math.ceil(rawMax / 4 / 1e5) * 1e5, 1e5);
-  const yMax = step * 4;
-  const yTicks = [1, 2, 3, 4].map((i) => step * i);
+  const yStep = Math.max(niceStep(rawMax / 4), 1e4);
+  const yMax = Math.ceil(rawMax / yStep) * yStep;
+  const yTicks: number[] = [];
+  for (let t = yStep; t <= yMax + 1e-9; t += yStep) yTicks.push(t);
   const barWidth = Math.min(22, Math.max(5, 620 / buckets.length));
 
   // Label only the biggest few: with twenty real buckets every label would collide.
@@ -133,6 +145,28 @@ export default function LiquidationPockets({
       ).toFixed(1)}M notional.`
     : "";
 
+  const items: string[] = [];
+
+  if (split) {
+    items.push(`$${(belowUsd / 1e6).toFixed(1)}M of longs would be liquidated below $${report.entry.toFixed(2)}, $${(aboveUsd / 1e6).toFixed(1)}M of shorts above it.`);
+  }
+
+  if (biggest) {
+    items.push(
+      `The biggest band is $${(clusterSize / 1e6).toFixed(1)}M of ${biggest.side}s at $${clusterPrice.toFixed(
+        1,
+      )}, ${Math.abs(clusterDist).toFixed(1)}% ${clusterDist > 0 ? "below" : "above"} entry.` +
+        (pushPct > 0
+          ? ` Closing it means ${pushingUp ? "buying" : "selling"} that much, about ${pushPct.toFixed(
+              1,
+            )}% on our impact model, so price would run to roughly $${landing.toFixed(1)}.`
+          : ""),
+    );
+    items.push(second);
+  } else {
+    items.push("No positions of your side are near enough to matter.");
+  }
+
   return (
     <div className="card pad">
       <div className="hd">
@@ -197,10 +231,11 @@ export default function LiquidationPockets({
         </div>
       </div>
 
-      <p className="say">
-        {split} {first}
-        {push} {second}
-      </p>
+      <ul className="say bullets">
+        {items.map((item, i) => (
+          <li key={i}>{item}</li>
+        ))}
+      </ul>
     </div>
   );
 }

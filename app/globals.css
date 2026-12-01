@@ -75,6 +75,10 @@ input[type="range"] { width: 100%; accent-color: var(--green); }
 .rhead h3 { font-size: 13px; color: var(--mute); font-weight: 600; margin: 0; }
 .big { font-size: 26px; font-weight: 680; letter-spacing: -0.6px; }
 .sub { font-size: 12.5px; color: var(--dim); margin-left: 2px; }
+.say.bullets { display: block; }
+.say.bullets li { margin: 0 0 5px; }
+.say.bullets li:last-child { margin-bottom: 0; }
+.say.bullets li::marker { color: var(--dim); }
 .say { font-size: 14px; line-height: 1.55; color: #d8dbe1; margin: 8px 0 9px; max-width: 70ch; }
 .src { font-size: 11px; color: #4e545f; }
 

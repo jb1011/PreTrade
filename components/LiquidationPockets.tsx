@@ -76,10 +76,26 @@ export default function LiquidationPockets({
   const pushingUp = biggest?.side === "short";
   const landing = pushPct > 0 ? clusterPrice * (1 + (pushingUp ? pushPct : -pushPct) / 100) : clusterPrice;
 
+  // How much sits on each side of the current price: longs liquidate below,
+  // shorts above. This is the number that tells you which way a cascade runs.
+  const belowUsd = buckets
+    .filter((b) => b.side === "long" && b.price < report.entry)
+    .reduce((sum, b) => sum + b.size, 0);
+  const aboveUsd = buckets
+    .filter((b) => b.side === "short" && b.price > report.entry)
+    .reduce((sum, b) => sum + b.size, 0);
+
+  const split =
+    belowUsd + aboveUsd > 0
+      ? `$${(belowUsd / 1e6).toFixed(1)}M of longs would be liquidated below $${report.entry.toFixed(
+          2,
+        )}, $${(aboveUsd / 1e6).toFixed(1)}M of shorts above it.`
+      : "";
+
   const first = biggest
-    ? `$${(clusterSize / 1e6).toFixed(1)}M of ${biggest.side}s would be liquidated around $${clusterPrice.toFixed(
-        1,
-      )}, ${Math.abs(clusterDist).toFixed(1)}% ${clusterDist > 0 ? "below" : "above"} entry.`
+    ? `The biggest band sits ${Math.abs(clusterDist).toFixed(1)}% ${
+        clusterDist > 0 ? "below" : "above"
+      } entry at $${clusterPrice.toFixed(1)}, holding $${(clusterSize / 1e6).toFixed(1)}M of ${biggest.side}s.`
     : "No positions of your side are near enough to matter.";
 
   const push =
@@ -99,13 +115,17 @@ export default function LiquidationPockets({
       ? `Your own liquidation at ${report.liquidationPrice.toFixed(
           2,
         )} sits inside that cluster, so you would be part of the cascade rather than a spectator.`
-      : liqComesFirst
-        ? `Your own liquidation at ${report.liquidationPrice.toFixed(
-            2,
-          )} comes first, ${liqFromEntry.toFixed(1)}% from entry, so you are closed before that band is reached.`
-        : `Your own liquidation at ${report.liquidationPrice.toFixed(
-            2,
-          )} sits beyond that band, so the liquidations it triggers would push you toward your level.`;
+      : liqFromEntry > 45
+        ? `At ${report.leverage}× your liquidation is ${liqFromEntry.toFixed(
+            0,
+          )}% from entry, far enough that these bands are not what closes you.`
+        : liqComesFirst
+          ? `Your own liquidation at ${report.liquidationPrice.toFixed(
+              2,
+            )} comes first, ${liqFromEntry.toFixed(1)}% from entry, so you are closed before that band is reached.`
+          : `Your own liquidation at ${report.liquidationPrice.toFixed(
+              2,
+            )} sits beyond that band, so the liquidations it triggers would push you toward your level.`;
 
   const coverage = live
     ? ` ${pockets!.positions} open SOL positions across the ${pockets!.accounts} most active wallets, $${(
@@ -178,7 +198,7 @@ export default function LiquidationPockets({
       </div>
 
       <p className="say">
-        {first}
+        {split} {first}
         {push} {second}
       </p>
     </div>

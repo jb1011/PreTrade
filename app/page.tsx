@@ -26,7 +26,7 @@ function readPrefill(q: Record<string, string | string[] | undefined>): Prefill 
   const hours = Number(pick("hours"));
 
   const out: Prefill = { side, fromLink: false };
-  if (leverage >= 1 && leverage <= 250) out.leverage = Math.round(leverage);
+  if (leverage >= 1 && leverage <= 250) out.leverage = Math.round(leverage * 10) / 10;
   if (notionalParam > 0) out.notional = notionalParam;
   else if (collateral > 0 && leverage >= 1) out.notional = collateral * leverage;
   if (hours > 0) out.hours = hours;

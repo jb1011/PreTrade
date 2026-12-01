@@ -97,9 +97,9 @@ export default function TradeChecker({ initial, prefill }: { initial: MarketSnap
           <label>Leverage: {leverage}×</label>
           <input
             type="range"
-            min={1}
+            min={1.1}
             max={250}
-            step={1}
+            step={0.1}
             value={leverage}
             onChange={(e) => setLeverage(Number(e.target.value))}
           />

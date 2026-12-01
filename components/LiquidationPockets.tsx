@@ -14,17 +14,34 @@ const SAMPLE = [
 ];
 
 export default function LiquidationPockets({ report, sample }: { report: RiskReport; sample: boolean }) {
-  // The axis has to contain the buckets, the entry and your own liquidation,
-  // otherwise the marker for your position silently falls off the chart.
-  const prices = [...SAMPLE.map((b) => b.price), report.entry, report.liquidationPrice];
-  const lo = Math.min(...prices);
-  const hi = Math.max(...prices);
-  const pad = Math.max((hi - lo) * 0.1, 1);
-  const min = Math.floor(lo - pad);
-  const max = Math.ceil(hi + pad);
+  // The axis covers the buckets and the entry price. Your own liquidation joins
+  // the range only if it is close enough to keep the chart readable: at 1x it
+  // sits near zero and would squash everything else into a sliver.
+  const bucketPrices = SAMPLE.map((b) => b.price);
+  const coreLo = Math.min(...bucketPrices, report.entry);
+  const coreHi = Math.max(...bucketPrices, report.entry);
+  const liqOnChart = report.liquidationPrice > coreLo * 0.85 && report.liquidationPrice < coreHi * 1.15;
+
+  const rawLo = liqOnChart ? Math.min(coreLo, report.liquidationPrice) : coreLo;
+  const rawHi = liqOnChart ? Math.max(coreHi, report.liquidationPrice) : coreHi;
+  const pad = Math.max((rawHi - rawLo) * 0.12, 0.5);
+  const min = Math.floor(rawLo - pad);
+  const max = Math.ceil(rawHi + pad);
   const ticks = [0, 1, 2, 3, 4, 5].map((i) => Math.round(min + ((max - min) / 5) * i));
   const toTop = (p: number) => ((max - p) / (max - min)) * 100;
   const widest = Math.max(...SAMPLE.map((b) => b.size));
+
+  // Bars sit close together in price, so their labels would overlap. Push each
+  // label down far enough to clear the previous one.
+  const rows = [...SAMPLE].sort((a, b) => b.price - a.price);
+  const labelTop = new Map<number, number>();
+  let lastLabel = -Infinity;
+  for (const b of rows) {
+    const y = toTop(b.price);
+    const placed = Math.max(y, lastLabel + 9);
+    labelTop.set(b.price, placed);
+    lastLabel = placed;
+  }
 
   // The cluster that matters is your own side: longs liquidating below you (or
   // shorts above you) are what turns a fall into a cascade.
@@ -32,15 +49,26 @@ export default function LiquidationPockets({ report, sample }: { report: RiskRep
   const biggest = sameSide.sort((a, b) => b.size - a.size)[0];
   const clusterPrice = biggest ? biggest.price : report.entry;
   const clusterDist = ((report.entry - clusterPrice) / report.entry) * 100;
-  const insideCluster = Math.abs(report.liquidationPrice - clusterPrice) / report.entry < 0.015;
+  const insideCluster = liqOnChart && Math.abs(report.liquidationPrice - clusterPrice) / report.entry < 0.015;
+  const liqFromEntry = (Math.abs(report.entry - report.liquidationPrice) / report.entry) * 100;
 
-  const clusterPrime = biggest
-    ? `$${(biggest.size / 1e6).toFixed(1)}M of ${biggest.side}s would be liquidated around $${clusterPrice.toFixed(1)}, ${Math.abs(clusterDist).toFixed(1)}% ${clusterDist > 0 ? "below" : "above"} entry. ${
-        insideCluster
-          ? `Your own liquidation at ${report.liquidationPrice.toFixed(2)} sits inside that cluster, so you would be part of the cascade rather than a spectator.`
-          : `Your own liquidation at ${report.liquidationPrice.toFixed(2)} sits ${(Math.abs(((report.liquidationPrice - clusterPrice) / report.entry) * 100)).toFixed(1)}% away from it.`
-      }`
+  const first = biggest
+    ? `$${(biggest.size / 1e6).toFixed(1)}M of ${biggest.side}s would be liquidated around $${clusterPrice.toFixed(
+        1,
+      )}, ${Math.abs(clusterDist).toFixed(1)}% ${clusterDist > 0 ? "below" : "above"} entry.`
     : "No positions of your side are near enough to matter.";
+
+  const second = insideCluster
+    ? `Your own liquidation at ${report.liquidationPrice.toFixed(
+        2,
+      )} sits inside that cluster, so you would be part of the cascade rather than a spectator.`
+    : liqOnChart
+      ? `Your own liquidation at ${report.liquidationPrice.toFixed(2)} sits ${Math.abs(
+          ((report.liquidationPrice - clusterPrice) / report.entry) * 100,
+        ).toFixed(1)}% away from it.`
+      : `Your own liquidation at ${report.liquidationPrice.toFixed(
+          2,
+        )} is ${liqFromEntry.toFixed(0)}% below entry, off this chart. At that distance the clusters above are not what closes you.`;
 
   return (
     <div className="card pad">
@@ -63,19 +91,27 @@ export default function LiquidationPockets({ report, sample }: { report: RiskRep
             <span>price {report.entry.toFixed(2)}</span>
           </div>
 
-          <div className="youline" style={{ top: `${toTop(report.liquidationPrice)}%` }}>
-            <span>your liquidation {report.liquidationPrice.toFixed(2)}</span>
-          </div>
-
-          {SAMPLE.map((b) => (
-            <div
-              key={`${b.price}-${b.side}`}
-              className={`bar ${b.side}`}
-              style={{ top: `${toTop(b.price)}%`, width: `${(b.size / widest) * 74}%` }}
-            >
-              <span>${(b.size / 1e6).toFixed(1)}M {b.side === "long" ? "longs" : "shorts"}</span>
+          {liqOnChart && (
+            <div className="youline" style={{ top: `${toTop(report.liquidationPrice)}%` }}>
+              <span>your liquidation {report.liquidationPrice.toFixed(2)}</span>
             </div>
-          ))}
+          )}
+
+          {SAMPLE.map((b) => {
+            const top = toTop(b.price);
+            const label = labelTop.get(b.price) ?? top;
+            return (
+              <div
+                key={`${b.price}-${b.side}`}
+                className={`bar ${b.side}`}
+                style={{ top: `${top}%`, width: `${(b.size / widest) * 74}%` }}
+              >
+                <span style={{ top: `${label - top}px` }}>
+                  ${(b.size / 1e6).toFixed(1)}M {b.side === "long" ? "longs" : "shorts"}
+                </span>
+              </div>
+            );
+          })}
         </div>
 
         {ticks.map((p) => (
@@ -86,7 +122,7 @@ export default function LiquidationPockets({ report, sample }: { report: RiskRep
       </div>
 
       <p className="say">
-        {clusterPrime}
+        {first} {second}
       </p>
     </div>
   );

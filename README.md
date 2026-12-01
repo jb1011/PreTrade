@@ -1,5 +1,7 @@
 # PreTrade
 
+Live at **https://pre-trade-wheat.vercel.app**
+
 See the cost of a perpetual futures trade **before** you place it: slippage, funding, distance to liquidation, and how often that move has happened. No wallet, no orders, no advice.
 
 Built for the Solana "Perps and Prediction Markets" hackathon, submissions close 8 December 2026, 22:00 Paris.

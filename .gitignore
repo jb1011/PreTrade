@@ -4,3 +4,7 @@ out
 .env*.local
 *.log
 .DS_Store
+
+# build artefacts
+tsconfig.tsbuildinfo
+*.tsbuildinfo

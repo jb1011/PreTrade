@@ -10,7 +10,7 @@
   const SOL_MINT = "So11111111111111111111111111111111111111112";
 
   // Where "full analysis" points. Change this when the app has a deployed URL.
-  const APP_URL = "http://localhost:3000";
+  const APP_URL = "https://pre-trade-wheat.vercel.app";
 
   const state = { price: null, priceAt: null, open: true, priceSample: true, depth: DEPTH_FALLBACK };
 

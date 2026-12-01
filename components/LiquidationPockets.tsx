@@ -14,10 +14,33 @@ const SAMPLE = [
 ];
 
 export default function LiquidationPockets({ report, sample }: { report: RiskReport; sample: boolean }) {
-  const min = 55;
-  const max = 80;
+  // The axis has to contain the buckets, the entry and your own liquidation,
+  // otherwise the marker for your position silently falls off the chart.
+  const prices = [...SAMPLE.map((b) => b.price), report.entry, report.liquidationPrice];
+  const lo = Math.min(...prices);
+  const hi = Math.max(...prices);
+  const pad = Math.max((hi - lo) * 0.1, 1);
+  const min = Math.floor(lo - pad);
+  const max = Math.ceil(hi + pad);
+  const ticks = [0, 1, 2, 3, 4, 5].map((i) => Math.round(min + ((max - min) / 5) * i));
   const toTop = (p: number) => ((max - p) / (max - min)) * 100;
   const widest = Math.max(...SAMPLE.map((b) => b.size));
+
+  // The cluster that matters is your own side: longs liquidating below you (or
+  // shorts above you) are what turns a fall into a cascade.
+  const sameSide = SAMPLE.filter((b) => b.side === report.side);
+  const biggest = sameSide.sort((a, b) => b.size - a.size)[0];
+  const clusterPrice = biggest ? biggest.price : report.entry;
+  const clusterDist = ((report.entry - clusterPrice) / report.entry) * 100;
+  const insideCluster = Math.abs(report.liquidationPrice - clusterPrice) / report.entry < 0.015;
+
+  const clusterPrime = biggest
+    ? `$${(biggest.size / 1e6).toFixed(1)}M of ${biggest.side}s would be liquidated around $${clusterPrice.toFixed(1)}, ${Math.abs(clusterDist).toFixed(1)}% ${clusterDist > 0 ? "below" : "above"} entry. ${
+        insideCluster
+          ? `Your own liquidation at ${report.liquidationPrice.toFixed(2)} sits inside that cluster, so you would be part of the cascade rather than a spectator.`
+          : `Your own liquidation at ${report.liquidationPrice.toFixed(2)} sits ${(Math.abs(((report.liquidationPrice - clusterPrice) / report.entry) * 100)).toFixed(1)}% away from it.`
+      }`
+    : "No positions of your side are near enough to matter.";
 
   return (
     <div className="card pad">
@@ -32,7 +55,7 @@ export default function LiquidationPockets({ report, sample }: { report: RiskRep
 
       <div className="chart">
         <div className="plot">
-          {[80, 75, 70, 65, 60, 55].map((p) => (
+          {ticks.map((p) => (
             <div key={p} className="gline" style={{ top: `${toTop(p)}%` }} />
           ))}
 
@@ -55,7 +78,7 @@ export default function LiquidationPockets({ report, sample }: { report: RiskRep
           ))}
         </div>
 
-        {[80, 75, 70, 65, 60, 55].map((p) => (
+        {ticks.map((p) => (
           <div key={`l${p}`} className="ylab" style={{ top: `${toTop(p)}%` }}>
             ${p}
           </div>
@@ -63,11 +86,7 @@ export default function LiquidationPockets({ report, sample }: { report: RiskRep
       </div>
 
       <p className="say">
-        ${(18.4).toFixed(1)}M of longs would be liquidated between $60 and $61, and your own liquidation sits at{" "}
-        {report.liquidationPrice.toFixed(2)}
-        {report.liquidationPrice >= 59 && report.liquidationPrice <= 61.5
-          ? ", right inside that cluster. If price reaches $61, the liquidations themselves push it toward your level."
-          : "."}
+        {clusterPrime}
       </p>
     </div>
   );

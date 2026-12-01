@@ -4,7 +4,13 @@ See the cost of a perpetual futures trade **before** you place it: slippage, fun
 
 Built for the Solana "Perps and Prediction Markets" hackathon, submissions close 8 December 2026, 22:00 Paris.
 
-## Run it
+## The extension
+
+`extension/` is a Manifest V3 Chrome extension that reads the Jupiter Perps form you are already filling in and shows the cost of that trade in a panel. No wallet, no orders, nothing typed twice.
+
+Load it: `chrome://extensions` → Developer mode → Load unpacked → pick `extension/`. Details and caveats in `extension/README.md`.
+
+## Run the web app
 
 ```bash
 npm install

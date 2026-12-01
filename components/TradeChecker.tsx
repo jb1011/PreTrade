@@ -135,7 +135,7 @@ export default function TradeChecker({ initial, prefill }: { initial: MarketSnap
 
       <div className="results">
         <RiskPanel report={report} snapshot={snapshot} />
-        <LiquidationPockets report={report} sample depthUsd={snapshot.depthUsd} />
+        <LiquidationPockets report={report} pockets={snapshot.pockets} depthUsd={snapshot.depthUsd} />
       </div>
     </div>
   );

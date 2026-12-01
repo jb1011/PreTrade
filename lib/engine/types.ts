@@ -28,6 +28,8 @@ export interface RiskReport {
   leverage: number;
   collateral: number;
   liquidationPrice: number;
+  /** maintenance margin used, as a fraction */
+  mmr: number;
   /** positive number: how far price must move against you, in percent */
   distancePct: number;
   /** what you lose at liquidation: the collateral */

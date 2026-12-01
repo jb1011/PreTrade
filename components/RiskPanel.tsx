@@ -62,7 +62,7 @@ export default function RiskPanel({ report, snapshot }: { report: RiskReport; sn
         note={`${report.distancePct.toFixed(1)}% away`}
         tone="amber"
         sentence={explainLiquidation(report)}
-        source={`entry × (1 ${report.side === "long" ? "−" : "+"} 1/${report.leverage} ${report.side === "long" ? "+" : "−"} 2.5% maintenance) · move to ${usd(report.liquidationPrice)}`}
+        source={`entry × (1 ${report.side === "long" ? "−" : "+"} 1/${report.leverage} ${report.side === "long" ? "+" : "−"} ${(report.mmr * 100).toFixed(2)}% maintenance) · move to ${usd(report.liquidationPrice)}`}
       />
 
       <Row

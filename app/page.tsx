@@ -1,6 +1,7 @@
 import TradeChecker from "@/components/TradeChecker";
 import { getDailyCloses, getSolPrice } from "@/lib/market/jupiter";
 import { getFundingRate } from "@/lib/market/funding";
+import { getPockets } from "@/lib/market/positions";
 import type { MarketSnapshot } from "@/lib/market/types";
 
 export const revalidate = 20;
@@ -44,7 +45,12 @@ export default async function Home({
   let error: string | null = null;
 
   try {
-    const [price, closes, funding] = await Promise.all([getSolPrice(), getDailyCloses(90), getFundingRate()]);
+    const [price, closes, funding, pockets] = await Promise.all([
+      getSolPrice(),
+      getDailyCloses(90),
+      getFundingRate(),
+      getPockets().catch(() => null),
+    ]);
     snapshot = {
       market: "SOL-PERP",
       venue: "Jupiter",
@@ -53,8 +59,9 @@ export default async function Home({
       priceSource: price.source,
       closes,
       funding,
-      depthUsd: 25_000_000,
-      depthSample: true,
+      depthUsd: price.liquidityUsd ?? 25_000_000,
+      depthSample: price.liquidityUsd === null,
+      pockets,
     };
   } catch (e) {
     error = (e as Error).message;

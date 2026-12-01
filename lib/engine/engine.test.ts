@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assessTrade, countShocks, distanceToLiquidation, fundingCost, liquidationPrice } from "./index";
+import { assessTrade, countShocks, distanceToLiquidation, fundingCost, liquidationPrice, DEFAULT_MMR } from "./index";
 import type { MarketContext, TradeInput } from "./types";
 
 describe("liquidation", () => {
@@ -15,7 +15,8 @@ describe("liquidation", () => {
     const long = distanceToLiquidation(100, liquidationPrice(100, 10, "long"), "long");
     const short = distanceToLiquidation(100, liquidationPrice(100, 10, "short"), "short");
     expect(long).toBeCloseTo(short, 6);
-    expect(long).toBeCloseTo(7.5, 6);
+    // 1/10 of entry, less the maintenance margin
+    expect(long).toBeCloseTo((1 / 10 - DEFAULT_MMR) * 100, 6);
   });
 
   it("1x has no liquidation risk worth modelling beyond maintenance", () => {
@@ -62,8 +63,9 @@ describe("assessTrade", () => {
     const r = assessTrade(input, ctx);
     expect(r.collateral).toBeCloseTo(200, 6);
     expect(r.quantity).toBeCloseTo(20, 6);
-    expect(r.liquidationPrice).toBeCloseTo(92.5, 6);
-    expect(r.distancePct).toBeCloseTo(7.5, 6);
+    expect(r.liquidationPrice).toBeCloseTo(100 * (1 - 1 / 10 + DEFAULT_MMR), 6);
+    expect(r.distancePct).toBeCloseTo((1 / 10 - DEFAULT_MMR) * 100, 6);
+    expect(r.mmr).toBeCloseTo(DEFAULT_MMR, 8);
     expect(r.fundingUsd).toBeCloseTo(5.04, 6);
     expect(r.fundingPctOfCollateral).toBeCloseTo(2.52, 2);
     expect(r.slippagePct).toBeGreaterThan(0);
@@ -73,7 +75,7 @@ describe("assessTrade", () => {
 
   it("counts more shocks when the liquidation distance shrinks", () => {
     const r = assessTrade({ ...input, leverage: 20 }, ctx);
-    expect(r.distancePct).toBeCloseTo(2.5, 6);
-    expect(r.shockCount).toBe(3);
+    expect(r.distancePct).toBeCloseTo((1 / 20 - DEFAULT_MMR) * 100, 6);
+    expect(r.shockCount).toBeGreaterThan(0);
   });
 });

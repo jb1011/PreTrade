@@ -1,33 +1,40 @@
 "use client";
 
 import type { RiskReport } from "@/lib/engine/types";
+import type { PocketBucket, Pockets } from "@/lib/market/positions";
 
-// Sample buckets until positions are indexed from a venue that exposes them
-// (Drift/Phoenix on-chain accounts). Never presented as live.
-const SAMPLE = [
-  { price: 75.5, size: 3.1e6, side: "short" as const },
-  { price: 77.8, size: 1.7e6, side: "short" as const },
-  { price: 60.9, size: 18.4e6, side: "long" as const },
-  { price: 59.0, size: 8.6e6, side: "long" as const },
-  { price: 57.2, size: 4.5e6, side: "long" as const },
-  { price: 56.0, size: 1.9e6, side: "long" as const },
+// Fallback only. Used while the venue is unreachable, and labelled as sample.
+const SAMPLE: PocketBucket[] = [
+  { price: 75.5, size: 3.1e6, side: "short" },
+  { price: 77.8, size: 1.7e6, side: "short" },
+  { price: 60.9, size: 18.4e6, side: "long" },
+  { price: 59.0, size: 8.6e6, side: "long" },
+  { price: 57.2, size: 4.5e6, side: "long" },
+  { price: 56.0, size: 1.9e6, side: "long" },
 ];
 
 export default function LiquidationPockets({
   report,
-  sample,
+  pockets,
   depthUsd,
 }: {
   report: RiskReport;
-  sample: boolean;
+  pockets: Pockets | null;
   depthUsd: number;
 }) {
-  // Price runs along the bottom now, size up the side. The price range covers
-  // the buckets and the entry, and pulls in your liquidation only when it is
-  // close enough to be worth drawing.
-  const bucketPrices = SAMPLE.map((b) => b.price);
-  const coreLo = Math.min(...bucketPrices, report.entry);
-  const coreHi = Math.max(...bucketPrices, report.entry);
+  const live = Boolean(pockets && pockets.buckets.length > 0);
+  const inRange = live
+    ? pockets!.buckets.filter((b) => b.price > report.entry * 0.55 && b.price < report.entry * 1.55)
+    : [];
+  const buckets = live && inRange.length > 0 ? inRange.slice(0, 40) : SAMPLE;
+  const usingSample = !live || inRange.length === 0;
+
+  // Price along the bottom, size up the side. The range covers the buckets and
+  // the entry, and only pulls in your liquidation when it is close enough to be
+  // worth drawing.
+  const prices = buckets.map((b) => b.price);
+  const coreLo = Math.min(...prices, report.entry);
+  const coreHi = Math.max(...prices, report.entry);
   const liqOnChart = report.liquidationPrice > coreLo * 0.85 && report.liquidationPrice < coreHi * 1.15;
 
   const rawLo = liqOnChart ? Math.min(coreLo, report.liquidationPrice) : coreLo;
@@ -37,15 +44,25 @@ export default function LiquidationPockets({
   const xMax = rawHi + pad;
   const xOf = (p: number) => ((p - xMin) / (xMax - xMin)) * 100;
   const xTicks = [0, 1, 2, 3, 4].map((i) => Math.round(xMin + ((xMax - xMin) / 4) * i));
-  const rawMax = Math.max(...SAMPLE.map((b) => b.size));
-  const step = Math.ceil(rawMax / 4 / 5e6) * 5e6 || 5e6;
+
+  const rawMax = Math.max(...buckets.map((b) => b.size));
+  const step = Math.max(Math.ceil(rawMax / 4 / 1e5) * 1e5, 1e5);
   const yMax = step * 4;
-  const yTicks = [0, 1, 2, 3, 4].map((i) => step * i);
+  const yTicks = [1, 2, 3, 4].map((i) => step * i);
+  const barWidth = Math.min(22, Math.max(5, 620 / buckets.length));
+
+  // Label only the biggest few: with twenty real buckets every label would collide.
+  const labelled = new Set(
+    [...buckets]
+      .sort((a, b) => b.size - a.size)
+      .slice(0, 4)
+      .map((b) => `${b.price}-${b.side}`),
+  );
 
   // The cluster that matters is your own side: longs liquidating below you (or
   // shorts above you) are what turns a fall into a cascade.
-  const sameSide = SAMPLE.filter((b) => b.side === report.side);
-  const biggest = sameSide.sort((a, b) => b.size - a.size)[0];
+  const sameSide = buckets.filter((b) => b.side === report.side);
+  const biggest = [...sameSide].sort((a, b) => b.size - a.size)[0];
   const clusterPrice = biggest ? biggest.price : report.entry;
   const clusterDist = ((report.entry - clusterPrice) / report.entry) * 100;
   const insideCluster = liqOnChart && Math.abs(report.liquidationPrice - clusterPrice) / report.entry < 0.015;
@@ -58,14 +75,9 @@ export default function LiquidationPockets({
   const pushPct = depthUsd > 0 && clusterSize > 0 ? Math.sqrt(clusterSize / depthUsd) * 10 : 0;
   const pushingUp = biggest?.side === "short";
   const landing = pushPct > 0 ? clusterPrice * (1 + (pushingUp ? pushPct : -pushPct) / 100) : clusterPrice;
-  const furtherSameSide = sameSide
-    .filter((b) => (pushingUp ? b.price > clusterPrice : b.price < clusterPrice))
-    .sort((a, b) => (pushingUp ? a.price - b.price : b.price - a.price))[0];
-  const reachesFurther =
-    furtherSameSide !== undefined && (pushingUp ? landing >= furtherSameSide.price : landing <= furtherSameSide.price);
 
   const first = biggest
-    ? `$${(biggest.size / 1e6).toFixed(1)}M of ${biggest.side}s would be liquidated around $${clusterPrice.toFixed(
+    ? `$${(clusterSize / 1e6).toFixed(1)}M of ${biggest.side}s would be liquidated around $${clusterPrice.toFixed(
         1,
       )}, ${Math.abs(clusterDist).toFixed(1)}% ${clusterDist > 0 ? "below" : "above"} entry.`
     : "No positions of your side are near enough to matter.";
@@ -75,9 +87,7 @@ export default function LiquidationPockets({
       ? ""
       : ` Closing them means ${pushingUp ? "buying" : "selling"} that much, which our impact model prices at roughly ${pushPct.toFixed(
           1,
-        )}%, carrying price to about $${landing.toFixed(1)}${
-          reachesFurther ? `, through the next band at $${furtherSameSide.price.toFixed(1)}` : ""
-        }.`;
+        )}%, carrying price to about $${landing.toFixed(1)}.`;
 
   const liqDist = Math.abs(report.entry - report.liquidationPrice);
   const clusterDistAbs = Math.abs(report.entry - clusterPrice);
@@ -97,25 +107,34 @@ export default function LiquidationPockets({
             2,
           )} sits beyond that band, so the liquidations it triggers would push you toward your level.`;
 
+  const coverage = live
+    ? ` ${pockets!.positions} open SOL positions across the ${pockets!.accounts} most active wallets, $${(
+        pockets!.notionalUsd / 1e6
+      ).toFixed(1)}M notional.`
+    : "";
+
   return (
     <div className="card pad">
       <div className="hd">
         <h2>Liquidation pockets · {report.market}</h2>
         <div className="live">
           <span className="dot" />
-          {sample ? "sample data" : "live, 2s"}
+          {usingSample ? "sample data" : `live · ${pockets!.accounts} wallets`}
         </div>
       </div>
-      <p className="sub">Where positions get forcibly closed, by price. A cluster is a magnet: price often runs to it.</p>
+      <p className="sub">
+        Where positions get forcibly closed, by price. A cluster is a magnet: price often runs to it.
+        {coverage}
+      </p>
 
       <div className="chart2">
         <div className="plot2">
           {yTicks.map((v) => (
             <div key={v} className="gline" style={{ bottom: `${(v / yMax) * 100}%`, top: "auto" }} />
           ))}
-          {yTicks.slice(1).map((v) => (
+          {yTicks.map((v) => (
             <div key={`y${v}`} className="ylab2" style={{ bottom: `${(v / yMax) * 100}%`, left: 0 }}>
-              ${(v / 1e6).toFixed(0)}M
+              ${(v / 1e6).toFixed(1)}M
             </div>
           ))}
 
@@ -129,28 +148,30 @@ export default function LiquidationPockets({
             </div>
           )}
 
+          {buckets.map((b) => {
+            const height = Math.min((b.size / yMax) * 100, 100);
+            const key = `${b.price}-${b.side}`;
+            return (
+              <div key={key}>
+                <div
+                  className={`vbar ${b.side}`}
+                  style={{ left: `${xOf(b.price)}%`, width: `${barWidth}px`, height: `${height}%` }}
+                />
+                {labelled.has(key) && (
+                  <div
+                    className="vbar-label"
+                    style={{ left: `${xOf(b.price)}%`, bottom: `${height}%`, position: "absolute" }}
+                  >
+                    ${(b.size / 1e6).toFixed(2)}M
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
           {xTicks.map((p) => (
             <div key={`x${p}`} className="xlab" style={{ left: `${xOf(p)}%` }}>
               ${p}
-            </div>
-          ))}
-
-          {SAMPLE.map((b) => (
-            <div key={`${b.price}-${b.side}`}>
-              <div
-                className={`vbar ${b.side}`}
-                style={{
-                  left: `${xOf(b.price)}%`,
-                  width: "24px",
-                  height: `${(b.size / yMax) * 100 * 0.92}%`,
-                }}
-              />
-              <div
-                className="vbar-label"
-                style={{ left: `${xOf(b.price)}%`, bottom: `${(b.size / yMax) * 100 * 0.92}%`, position: "absolute" }}
-              >
-                ${(b.size / 1e6).toFixed(1)}M
-              </div>
             </div>
           ))}
         </div>

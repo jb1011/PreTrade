@@ -4,15 +4,15 @@
   if (window.__PRETRADE_LOADED__) return;
   window.__PRETRADE_LOADED__ = true;
 
-  const MMR = 0.025;            // maintenance margin, venue-specific
+  const MMR = 0.0028;           // calibrated from 29 live Jupiter positions (2026-12-01)
   const FUNDING_PER_HOUR = 0.000035; // TODO: live Jupiter rate; labelled sample in UI
-  const DEPTH_USD = 25_000_000; // TODO: live pool depth; labelled sample in UI
+  const DEPTH_FALLBACK = 25_000_000; // only if the price API gives no liquidity
   const SOL_MINT = "So11111111111111111111111111111111111111112";
 
   // Where "full analysis" points. Change this when the app has a deployed URL.
   const APP_URL = "http://localhost:3000";
 
-  const state = { price: null, priceAt: null, open: true, priceSample: true };
+  const state = { price: null, priceAt: null, open: true, priceSample: true, depth: DEPTH_FALLBACK };
 
   // ---------- read the venue ----------
 
@@ -61,7 +61,7 @@
       : price * (1 + 1 / leverage - MMR);
     const liq = venueLiq && venueLiq > 0 ? venueLiq : modeledLiq;
     const distance = side === "long" ? ((price - liq) / price) * 100 : ((liq - price) / price) * 100;
-    const slipPct = Math.sqrt(notional / DEPTH_USD) * 0.1 * 100;
+    const slipPct = Math.sqrt(notional / state.depth) * 0.1 * 100;
     const fundingDay = notional * FUNDING_PER_HOUR * 24;
 
     return { collateral, notional, qty, liq: Math.max(liq, 0), distance, slipPct, slipUsd: notional * (slipPct / 100), fundingDay };
@@ -78,6 +78,8 @@
       const res = await fetch(`https://api.jup.ag/price/v3?ids=${SOL_MINT}`, { cache: "no-store" });
       const json = await res.json();
       const p = json?.[SOL_MINT]?.usdPrice;
+      const liq = json?.[SOL_MINT]?.liquidity;
+      if (typeof liq === "number" && liq > 0) state.depth = liq;
       if (typeof p === "number" && p > 0) {
         state.priceSample = false;
         return p;

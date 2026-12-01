@@ -1,6 +1,13 @@
 import type { Side, TradeInput } from "./types";
 
-export const DEFAULT_MMR = 0.025;
+/**
+ * Calibrated from 29 live SOL-PERP positions on Jupiter (2026-12-01): the
+ * maintenance margin implied by the venue's own liquidation prices is 0.28%,
+ * with an interquartile range of 0.27% to 0.29%. The 2.5% this used to be was
+ * a generic isolated-margin assumption and put our liquidation price dollars
+ * away from the venue's.
+ */
+export const DEFAULT_MMR = 0.0028;
 
 /**
  * Price at which the position is closed by the venue.

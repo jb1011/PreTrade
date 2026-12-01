@@ -1,4 +1,5 @@
 import type { FundingSnapshot } from "./funding";
+import type { Pockets } from "./positions";
 
 export interface MarketSnapshot {
   market: string;
@@ -10,4 +11,6 @@ export interface MarketSnapshot {
   funding: FundingSnapshot;
   depthUsd: number;
   depthSample: boolean;
+  /** real liquidation pockets, or null when the venue could not be read */
+  pockets: Pockets | null;
 }

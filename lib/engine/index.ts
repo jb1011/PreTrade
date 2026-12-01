@@ -27,6 +27,7 @@ export function assessTrade(input: TradeInput, ctx: MarketContext): RiskReport {
     leverage: input.leverage,
     collateral,
     liquidationPrice: liq,
+    mmr,
     distancePct: distance,
     lossAtLiquidation: collateral,
     slippageUsd: slip.usd,

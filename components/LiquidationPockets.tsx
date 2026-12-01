@@ -33,7 +33,7 @@ export default function LiquidationPockets({ report, sample }: { report: RiskRep
       <div className="chart">
         <div className="plot">
           {[80, 75, 70, 65, 60, 55].map((p) => (
-            <div key={p} className="grid" style={{ top: `${toTop(p)}%` }} />
+            <div key={p} className="gline" style={{ top: `${toTop(p)}%` }} />
           ))}
 
           <div className="priceline" style={{ top: `${toTop(report.entry)}%` }}>

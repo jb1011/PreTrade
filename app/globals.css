@@ -23,7 +23,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-.wrap { width: 100%; max-width: 1180px; margin: 0 auto; padding: 28px 24px 40px; }
+.wrap { width: 100%; max-width: 1180px; margin: 0 auto; padding: 28px 24px 40px; box-sizing: border-box; }
 
 .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 26px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; letter-spacing: -0.2px; font-size: 18px; }
@@ -90,7 +90,7 @@ p.sub { font-size: 11.5px; color: var(--dim); margin: 0 0 16px; }
 
 .chart { position: relative; height: 300px; margin-left: 0; }
 .plot { position: absolute; left: 52px; right: 8px; top: 0; bottom: 0; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); overflow: hidden; }
-.grid { position: absolute; left: 0; right: 0; border-top: 1px dashed #1b1f26; }
+.gline { position: absolute; left: 0; right: 0; border-top: 1px dashed #1b1f26; }
 .ylab { position: absolute; left: 0; width: 40px; text-align: right; font-size: 10.5px; color: var(--dim); transform: translateY(-50%); }
 .bar { position: absolute; height: 14px; border-radius: 3px 6px 6px 3px; }
 .bar.long { background: linear-gradient(90deg, rgba(61,220,145,.35), rgba(61,220,145,.85)); }

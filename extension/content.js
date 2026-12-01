@@ -9,6 +9,9 @@
   const DEPTH_USD = 25_000_000; // TODO: live pool depth; labelled sample in UI
   const SOL_MINT = "So11111111111111111111111111111111111111112";
 
+  // Where "full analysis" points. Change this when the app has a deployed URL.
+  const APP_URL = "http://localhost:3000";
+
   const state = { price: null, priceAt: null, open: true, priceSample: true };
 
   // ---------- read the venue ----------
@@ -113,7 +116,9 @@
     .amber{color:#F2B23A}.green{color:#3DDC91}
     .say{margin:6px 12px 10px;font-size:11.5px;line-height:1.45;color:#C9CED6;background:#12151A;
          border:1px solid #1E222A;border-radius:9px;padding:8px 9px}
-    .ft{display:flex;align-items:center;justify-content:space-between;padding:0 12px 10px;font-size:10px;color:#4E545F}
+    .ft{padding:0 12px 10px}
+    .ft .sum{font-size:10px;color:#4E545F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:5px}
+    .ft .row{display:flex;align-items:center;justify-content:space-between;font-size:10px;color:#4E545F}
     a{color:#8A909C;text-decoration:none}
     a:hover{color:#EDEFF2}
     .muted{opacity:.55}
@@ -129,6 +134,17 @@
   root.appendChild(panel);
 
   const usd = (n) => "$" + n.toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+
+  function analysisUrl(trade, r) {
+    const q = new URLSearchParams({
+      market: trade.market,
+      side: trade.side,
+      collateral: r.collateral.toFixed(2),
+      notional: r.notional.toFixed(2),
+      leverage: String(trade.leverage),
+    });
+    return `${APP_URL}/?${q.toString()}`;
+  }
 
   function render() {
     const trade = readTrade();
@@ -159,7 +175,10 @@
         <div class="row"><span class="k">Slippage, this size</span><span class="v green">${usd(r.slipUsd)}<span class="n">${r.slipPct.toFixed(2)}%</span></span></div>
       </div>
       <div class="say">A ${r.distance.toFixed(1)}% move against you closes this. Funding costs ${ratio >= 2 ? ratio.toFixed(0) + "&times; the slippage you pay to get in" : "less than your entry cost"}.</div>
-      <div class="ft"><span>${trade.market} &middot; ${trade.leverage}&times; &middot; collateral ${usd(r.collateral)} &middot; notional ${usd(r.notional)}${sample}</span><span><a href="https://nora.saint.work/pretrade-draft.html" target="_blank" rel="noreferrer">full analysis &nearr;</a></span></div>
+      <div class="ft">
+        <div class="sum">${trade.market} &middot; ${trade.leverage}&times; &middot; ${usd(r.collateral)} collateral &middot; ${usd(r.notional)} notional${sample}</div>
+        <div class="row"><span>maths, not advice</span><a href="${analysisUrl(trade, r)}" target="_blank" rel="noreferrer">full analysis &nearr;</a></div>
+      </div>
     `;
     bindHeader();
   }

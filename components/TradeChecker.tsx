@@ -7,12 +7,22 @@ import type { MarketSnapshot } from "@/lib/market/types";
 import RiskPanel from "./RiskPanel";
 import LiquidationPockets from "./LiquidationPockets";
 
-export default function TradeChecker({ initial }: { initial: MarketSnapshot }) {
+type Prefill = {
+  side?: Side;
+  notional?: number;
+  leverage?: number;
+  hours?: number;
+  fromLink: boolean;
+};
+
+export default function TradeChecker({ initial, prefill }: { initial: MarketSnapshot; prefill: Prefill }) {
   const [snapshot, setSnapshot] = useState(initial);
-  const [side, setSide] = useState<Side>("long");
-  const [notional, setNotional] = useState(2000);
-  const [leverage, setLeverage] = useState(10);
-  const [hours, setHours] = useState(72);
+  // The extension hands over the trade it read from the venue, so both halves
+  // of the product describe the same position. Parsed on the server.
+  const [side, setSide] = useState<Side>(prefill.side ?? "long");
+  const [notional, setNotional] = useState(Math.max(10, prefill.notional ?? 2000));
+  const [leverage, setLeverage] = useState(prefill.leverage ?? 10);
+  const [hours, setHours] = useState(prefill.hours ?? 72);
   const [refreshing, setRefreshing] = useState(false);
 
   const report = useMemo(
@@ -88,12 +98,12 @@ export default function TradeChecker({ initial }: { initial: MarketSnapshot }) {
           <input
             type="range"
             min={1}
-            max={25}
+            max={250}
             step={1}
             value={leverage}
             onChange={(e) => setLeverage(Number(e.target.value))}
           />
-          <div className="hint">collateral ${Math.round(notional / leverage).toLocaleString("en-US")}</div>
+          <div className="hint">collateral ${(notional / leverage).toLocaleString("en-US", { maximumFractionDigits: 2 })}</div>
         </div>
 
         <div className="field">
@@ -110,6 +120,12 @@ export default function TradeChecker({ initial }: { initial: MarketSnapshot }) {
         <button className="cta" onClick={refresh} disabled={refreshing}>
           {refreshing ? "Refreshing…" : "Refresh market data"}
         </button>
+
+        {prefill.fromLink && (
+          <div className="meta" style={{ color: "var(--good, #3DDC91)" }}>
+            Prefilled from the trade open on Jupiter
+          </div>
+        )}
 
         <div className="meta">
           Entry {snapshot.price.toFixed(2)} · fetched {new Date(snapshot.priceFetchedAt).toUTCString().slice(17, 22)} UTC · no

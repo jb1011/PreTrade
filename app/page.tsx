@@ -5,7 +5,41 @@ import type { MarketSnapshot } from "@/lib/market/types";
 
 export const revalidate = 20;
 
-export default async function Home() {
+type Prefill = {
+  side?: "long" | "short";
+  notional?: number;
+  leverage?: number;
+  hours?: number;
+  fromLink: boolean;
+};
+
+function readPrefill(q: Record<string, string | string[] | undefined>): Prefill {
+  const pick = (k: string) => {
+    const v = q[k];
+    return Array.isArray(v) ? v[0] : v;
+  };
+  const sideRaw = pick("side");
+  const side = sideRaw === "short" ? "short" : sideRaw === "long" ? "long" : undefined;
+  const leverage = Number(pick("leverage"));
+  const notionalParam = Number(pick("notional"));
+  const collateral = Number(pick("collateral"));
+  const hours = Number(pick("hours"));
+
+  const out: Prefill = { side, fromLink: false };
+  if (leverage >= 1 && leverage <= 250) out.leverage = Math.round(leverage);
+  if (notionalParam > 0) out.notional = notionalParam;
+  else if (collateral > 0 && leverage >= 1) out.notional = collateral * leverage;
+  if (hours > 0) out.hours = hours;
+  out.fromLink = Boolean(out.notional && out.leverage);
+  return out;
+}
+
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const prefill = readPrefill(await searchParams);
   let snapshot: MarketSnapshot | null = null;
   let error: string | null = null;
 
@@ -37,7 +71,7 @@ export default async function Home() {
       </header>
 
       {snapshot ? (
-        <TradeChecker initial={snapshot} />
+        <TradeChecker initial={snapshot} prefill={prefill} />
       ) : (
         <section className="card pad">
           <h2>Market data unavailable</h2>
